@@ -405,6 +405,24 @@
           </div>
         </div>
       </div>
+      <div id="astroTimelineBar" class="mt-3 p-3 rounded bg-slate-900/90 border border-slate-700 text-white">
+  <div class="flex items-center justify-between text-xs text-slate-300 mb-2">
+    <span id="astroBaseTimeLabel">Référence : --:--</span>
+    <span id="astroScrubTimeLabel" class="font-semibold text-amber-400">--:-- (+0 min)</span>
+  </div>
+
+  <input id="astroScrubRange" type="range" min="-180" max="180" step="1" value="0" class="w-full accent-amber-400" />
+
+  <div class="flex flex-wrap gap-2 mt-2 text-xs">
+    <button type="button" data-step="-60" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">-1 h</button>
+    <button type="button" data-step="-10" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">-10 min</button>
+    <button type="button" data-step="-1" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">-1 min</button>
+    <button type="button" id="astroScrubReset" class="px-2 py-1 rounded bg-amber-500 text-slate-950 font-semibold">Reset</button>
+    <button type="button" data-step="1" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">+1 min</button>
+    <button type="button" data-step="10" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">+10 min</button>
+    <button type="button" data-step="60" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">+1 h</button>
+  </div>
+</div>
     </section>
   </main>
 
@@ -1167,5 +1185,57 @@
     runCalculation();
     requestAnimationFrame(loop);
   </script>
+  <script>
+(() => {
+  const range = document.getElementById('astroScrubRange');
+  const baseLabel = document.getElementById('astroBaseTimeLabel');
+  const scrubLabel = document.getElementById('astroScrubTimeLabel');
+  const resetBtn = document.getElementById('astroScrubReset');
+
+  let baseDate = new Date();
+  let offsetMinutes = 0;
+
+  const fmt = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+
+  function emitUpdate() {
+    const simulatedDate = new Date(baseDate.getTime() + offsetMinutes * 60000);
+    if (baseLabel) baseLabel.textContent = `Cible : ${fmt(baseDate)}`;
+    if (scrubLabel) {
+      const sign = offsetMinutes > 0 ? '+' : '';
+      scrubLabel.textContent = `${fmt(simulatedDate)} (${sign}${offsetMinutes} min)`;
+    }
+    window.dispatchEvent(new CustomEvent('astro:scrub', {
+      detail: { date: simulatedDate, offsetMinutes }
+    }));
+  }
+
+  function setOffset(val) {
+    const min = Number(range?.min ?? -180);
+    const max = Number(range?.max ?? 180);
+    offsetMinutes = Math.max(min, Math.min(max, Number(val) || 0));
+    if (range) range.value = String(offsetMinutes);
+    emitUpdate();
+  }
+
+  range?.addEventListener('input', (e) => setOffset(e.target.value));
+  resetBtn?.addEventListener('click', () => setOffset(0));
+
+  document.querySelectorAll('#astroTimelineBar [data-step]').forEach((btn) => {
+    btn.addEventListener('click', () => setOffset(offsetMinutes + Number(btn.dataset.step)));
+  });
+
+  window.AstroTimeline = {
+    setBaseDate(date) {
+      baseDate = date instanceof Date ? date : new Date(date);
+      setOffset(0);
+    },
+    getSimulatedDate() {
+      return new Date(baseDate.getTime() + offsetMinutes * 60000);
+    }
+  };
+
+  emitUpdate();
+})();
+</script>
 </body>
 </html>
