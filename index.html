@@ -1196,35 +1196,92 @@
 
   let baseDate = new Date();
   let offsetMinutes = 0;
+  let compassOffsetDeg = 0;
+  let lockedAligned = false;
+  let smoothAzDiff = null;
+
+  // Hystérésis : verrouille à 2.5°, ne décroche qu'au-delà de 4.5°
+  const LOCK_ENTER_DEG = 2.5;
+  const LOCK_EXIT_DEG = 4.5;
+  const SMOOTH_ALPHA = 0.22;
 
   const fmt = (d) => d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 
-  function triggerAppRedraw(simulatedDate, offset) {
-    // 1. Notifie tout écouteur interne éventuel
-    window.dispatchEvent(new CustomEvent('astro:scrub', {
-      detail: { date: simulatedDate, offsetMinutes: offset }
-    }));
+  function normalizeAngle180(deg) {
+    let a = ((deg + 180) % 360 + 360) % 360 - 180;
+    return a;
+  }
 
-    // 2. Tente les noms de fonctions de rendu les plus courants dans ton HTML
-    const candidates = [
-      'renderViewfinder',
-      'drawViewfinder',
-      'updateViewfinder',
-      'redrawCanvas',
-      'renderFrame',
-      'updatePreview'
-    ];
-    for (const name of candidates) {
-      if (typeof window[name] === 'function') {
-        try { window[name](simulatedDate, offset); } catch (_) {}
-      }
+  function injectArHelperUi() {
+    const bar = document.getElementById('astroTimelineBar');
+    if (!bar || document.getElementById('astroArLockRow')) return;
+
+    const row = document.createElement('div');
+    row.id = 'astroArLockRow';
+    row.className = 'flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-800 text-xs';
+    row.innerHTML = `
+      <span id="astroLockBadge" class="px-2 py-1 rounded bg-slate-800 text-slate-300">Alignement : recherche</span>
+      <button type="button" id="astroCalMinus" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">Cap -5°</button>
+      <button type="button" id="astroCalPlus" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">Cap +5°</button>
+      <button type="button" id="astroCalZero" class="px-2 py-1 rounded bg-slate-800 border border-slate-600">Reset cap</button>
+    `;
+    bar.appendChild(row);
+
+    document.getElementById('astroCalMinus')?.addEventListener('click', () => {
+      compassOffsetDeg = normalizeAngle180(compassOffsetDeg - 5);
+      emitUpdate();
+    });
+    document.getElementById('astroCalPlus')?.addEventListener('click', () => {
+      compassOffsetDeg = normalizeAngle180(compassOffsetDeg + 5);
+      emitUpdate();
+    });
+    document.getElementById('astroCalZero')?.addEventListener('click', () => {
+      compassOffsetDeg = 0;
+      smoothAzDiff = null;
+      lockedAligned = false;
+      emitUpdate();
+    });
+  }
+
+  function updateLockBadge(azDiffDeg) {
+    const badge = document.getElementById('astroLockBadge');
+    if (!badge) return;
+    if (typeof azDiffDeg !== 'number' || Number.isNaN(azDiffDeg)) {
+      badge.textContent = `Cap offset : ${compassOffsetDeg > 0 ? '+' : ''}${compassOffsetDeg}°`;
+      return;
     }
+    const absDiff = Math.abs(azDiffDeg);
+    if (!lockedAligned && absDiff <= LOCK_ENTER_DEG) lockedAligned = true;
+    else if (lockedAligned && absDiff >= LOCK_EXIT_DEG) lockedAligned = false;
 
-    // 3. Si le canvas existe, force un rafraîchissement visuel du badge temps en direct
-    if (canvas && canvas.getContext) {
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        canvas.dispatchEvent(new Event('astro:redraw'));
+    if (lockedAligned) {
+      badge.className = 'px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold';
+      badge.textContent = `Aligné (±${absDiff.toFixed(1)}°) — verrouillé`;
+    } else {
+      const dir = azDiffDeg > 0 ? 'Tourner droite' : 'Tourner gauche';
+      badge.className = 'px-2 py-1 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40';
+      badge.textContent = `${dir} (${absDiff.toFixed(1)}° | offset ${compassOffsetDeg > 0 ? '+' : ''}${compassOffsetDeg}°)`;
+    }
+  }
+
+  function patchAppStateDate(simulatedDate) {
+    window.__ASTRO_OVERRIDE_DATE__ = simulatedDate;
+    window.__ASTRO_COMPASS_OFFSET__ = compassOffsetDeg;
+    window.__ASTRO_LOCKED__ = lockedAligned;
+
+    // Tente de synchroniser l'objet state global s'il est accessible
+    try {
+      if (typeof state === 'object' && state !== null) {
+        if ('simDate' in state) state.simDate = simulatedDate;
+        if ('targetDate' in state) state.targetDate = simulatedDate;
+        if ('date' in state) state.date = simulatedDate;
+        if ('compassOffset' in state) state.compassOffset = compassOffsetDeg;
+      }
+    } catch (_) {}
+
+    for (const fnName of ['runCalculation', 'drawAR', 'drawViewfinder', 'renderViewfinder']) {
+      if (typeof window[fnName] === 'function') {
+        try { window[fnName](simulatedDate); } catch (_) {}
       }
     }
   }
@@ -1236,7 +1293,16 @@
       const sign = offsetMinutes > 0 ? '+' : '';
       scrubLabel.textContent = `${fmt(simulatedDate)} (${sign}${offsetMinutes} min)`;
     }
-    triggerAppRedraw(simulatedDate, offsetMinutes);
+    patchAppStateDate(simulatedDate);
+    updateLockBadge(smoothAzDiff);
+    window.dispatchEvent(new CustomEvent('astro:scrub', {
+      detail: {
+        date: simulatedDate,
+        offsetMinutes,
+        compassOffsetDeg,
+        lockedAligned
+      }
+    }));
   }
 
   function setOffset(val) {
@@ -1247,6 +1313,17 @@
     emitUpdate();
   }
 
+  // Lissage de l'écart d'azimut si exposé sur window ou dataset du canvas
+  window.addEventListener('astro:target-diff', (e) => {
+    const rawDiff = Number(e.detail?.azDiffDeg);
+    if (Number.isNaN(rawDiff)) return;
+    const adjusted = normalizeAngle180(rawDiff + compassOffsetDeg);
+    smoothAzDiff = smoothAzDiff === null
+      ? adjusted
+      : smoothAzDiff + (adjusted - smoothAzDiff) * SMOOTH_ALPHA;
+    updateLockBadge(smoothAzDiff);
+  });
+
   range?.addEventListener('input', (e) => setOffset(e.target.value));
   resetBtn?.addEventListener('click', () => setOffset(0));
 
@@ -1254,7 +1331,6 @@
     btn.addEventListener('click', () => setOffset(offsetMinutes + Number(btn.dataset.step)));
   });
 
-  // Capture automatique de la date quand l'utilisateur clique sur un résultat dans #results-list
   document.getElementById('results-list')?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-date], [data-timestamp], [data-time]');
     const raw = card?.dataset?.date || card?.dataset?.timestamp || card?.dataset?.time;
@@ -1277,6 +1353,7 @@
     }
   };
 
+  injectArHelperUi();
   emitUpdate();
 })();
 </script>
