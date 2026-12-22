@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="fr" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>AstroFrame AR — Visée Caméra & Passages d'Astres</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Scrollbar discret mode nuit */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #020617; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 999px; }
+
+    /* Sliders tactiles confortables */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e293b;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #f59e0b;
+      cursor: pointer;
+      border: 2px solid #020617;
+      box-shadow: 0 0 10px rgba(245, 158, 11, 0.55);
+    }
+    input[type="range"].slider-cyan::-webkit-slider-thumb {
+      background: #22d3ee;
+      box-shadow: 0 0 10px rgba(34, 211, 238, 0.55);
+    }
+    input[type="range"].slider-emerald::-webkit-slider-thumb {
+      background: #10b981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+    }
+    .ar-stage {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Toast de notification (jamais d'alert()) -->
+  <div id="toast" class="fixed top-4 right-4 z-50 hidden max-w-sm bg-slate-900/95 backdrop-blur border border-slate-700 text-slate-100 px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 text-sm">
+    <span id="toast-icon" class="text-base">ℹ️</span>
+    <span id="toast-msg"></span>
+  </div>
+
+  <!-- Header & Navigation par onglets -->
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/20 to-cyan-500/20 border border-amber-500/30 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="5" width="18" height="14" rx="2" stroke-dasharray="3 2" class="text-cyan-400" />
+            <circle cx="12" cy="12" r="2.8" class="text-amber-400" />
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          </svg>
+        </div>
+        <div class="truncate">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white leading-none flex items-center gap-1.5">
+            AstroFrame <span class="text-[10px] font-mono uppercase px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">AR</span>
+          </h1>
+          <p class="text-[11px] text-slate-400 truncate">Visée caméra temps réel & passages d'astres</p>
+        </div>
+      </div>
+
+      <!-- Onglets -->
+      <nav class="flex bg-slate-900 p-1 rounded-xl border border-slate-800 shrink-0">
+        <button id="tab-ar" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow">
+          <span>📷</span><span>Caméra AR</span>
+        </button>
+        <button id="tab-planner" type="button" class="px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white">
+          <span>🔭</span><span>Calculateur</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-3 sm:px-6 py-4 sm:py-6">
+
+    <!-- ================================================================
+         VUE 1 : MODE CAMÉRA AR EN TEMPS RÉEL
+         ================================================================ -->
+    <section id="view-ar" class="space-y-4">
+
+      <!-- Barre d'actions AR -->
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btn-start-camera" type="button" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs sm:text-sm flex items-center gap-2 transition active:scale-95">
+            <span>🎥</span><span id="btn-camera-label">Activer la caméra</span>
+          </button>
+          <button id="btn-enable-sensors" type="button" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 font-semibold text-xs sm:text-sm flex items-center gap-1.5 transition active:scale-95">
+            <span>🧭</span><span id="btn-sensors-label">Capteurs</span>
+          </button>
+          <span id="ar-mode-badge" class="text-[11px] font-mono px-2.5 py-1 rounded-full bg-slate-950 border border-slate-700 text-slate-300">
+            Mode : Simulateur interactif
+          </span>
+        </div>
+
+        <button id="btn-lock-frame" type="button" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs sm:text-sm shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2 transition active:scale-95">
+          <span>📸</span><span>Verrouiller & Chercher ce cadre</span>
+        </button>
+      </div>
+
+      <!-- Scène AR (Vidéo caméra + Canvas HUD) -->
+      <div class="relative w-full h-[58vh] min-h-[380px] max-h-[680px] rounded-2xl overflow-hidden border border-slate-800 bg-slate-950 shadow-2xl ar-stage" id="ar-stage">
+        <!-- Flux vidéo caméra arrière -->
+        <video id="ar-video" autoplay playsinline muted class="absolute inset-0 w-full h-full object-cover hidden"></video>
+        <!-- Canvas HUD AR + Simulateur d'horizon virtuel -->
+        <canvas id="ar-canvas" class="absolute inset-0 w-full h-full block"></canvas>
+
+        <!-- HUD supérieur gauche : Télémétrie temps réel -->
+        <div class="absolute top-3 left-3 pointer-events-none flex flex-col gap-1.5">
+          <div class="bg-slate-950/75 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-2 text-xs font-mono">
+            <div class="flex items-center gap-2">
+              <span class="text-slate-400">AZ</span>
+              <span id="hud-az" class="text-white font-bold text-sm">095.0°</span>
+              <span id="hud-cardinal" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[11px]">E</span>
+            </div>
+            <div class="flex items-center gap-2 mt-0.5">
+              <span class="text-slate-400">ÉL</span>
+              <span id="hud-el" class="text-white font-bold text-sm">+12.0°</span>
+              <span id="hud-fov" class="text-cyan-300 text-[11px]">FOV 28.8°×19.5°</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- HUD supérieur droit : Position actuelle Soleil/Lune -->
+        <div class="absolute top-3 right-3 pointer-events-none flex flex-col items-end gap-1.5 text-[11px] font-mono">
+          <div class="bg-slate-950/75 backdrop-blur-md border border-amber-500/30 rounded-lg px-2.5 py-1 text-amber-300">
+            ☀️ <span id="hud-sun-now">--° / --°</span>
+          </div>
+          <div class="bg-slate-950/75 backdrop-blur-md border border-cyan-500/30 rounded-lg px-2.5 py-1 text-cyan-300">
+            🌙 <span id="hud-moon-now">--° / --°</span>
+          </div>
+        </div>
+
+        <!-- Aide discrète en mode simulateur -->
+        <div id="sim-hint" class="absolute bottom-3 left-1/2 -translate-x-1/2 pointer-events-none bg-slate-950/75 backdrop-blur border border-slate-700/70 rounded-full px-3 py-1 text-[11px] text-slate-300 whitespace-nowrap">
+          Glissez sur l'écran pour orienter le viseur (simulateur)
+        </div>
+      </div>
+
+      <!-- Contrôles rapides sous la scène AR -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Focale rapide & Capteur -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Focale rapide (mm)</span>
+            <span id="ar-focal-label" class="text-sm font-mono font-bold text-amber-400">70 mm (24×36)</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button type="button" data-focal="16" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">16</button>
+            <button type="button" data-focal="24" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">24</button>
+            <button type="button" data-focal="50" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">50</button>
+            <button type="button" data-focal="70" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-amber-500/20 border-amber-500 text-amber-300">70</button>
+            <button type="button" data-focal="200" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">200</button>
+            <button type="button" data-focal="400" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">400</button>
+            <button type="button" data-focal="600" class="quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500">600</button>
+          </div>
+          <div class="flex items-center gap-2 pt-1">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="chk-freeze-photo" type="checkbox" checked class="rounded bg-slate-950 border-slate-700 text-amber-500 focus:ring-0" />
+              <span>Figer la photo comme fond dans le calculateur</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Calibration boussole manuelle -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <label for="compass-cal-slider" class="text-xs font-semibold uppercase tracking-wider text-slate-400">Calibration boussole (±180°)</label>
+            <div class="flex items-center gap-2">
+              <span id="compass-cal-val" class="text-sm font-mono font-bold text-cyan-300">0.0°</span>
+              <button id="btn-reset-cal" type="button" class="text-[11px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">Reset</button>
+            </div>
+          </div>
+          <input id="compass-cal-slider" type="range" min="-180" max="180" step="0.5" value="0" class="w-full slider-cyan" />
+          <p class="text-[11px] text-slate-400 leading-relaxed">
+            Corrige la dérive magnétique du smartphone : alignez un repère connu (soleil, lune ou montagne) puis ajustez le décalage.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================
+         VUE 2 : CALCULATEUR & RÉSULTATS
+         ================================================================ -->
+    <section id="view-planner" class="hidden">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+        <!-- Colonne gauche : Paramètres -->
+        <aside class="lg:col-span-5 space-y-4">
+
+          <!-- 1. Capteur & Optique -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-white">1. Capteur & Optique</h2>
+              <div class="flex bg-slate-950 p-1 rounded-lg border border-slate-800">
+                <button type="button" id="btn-landscape" class="px-2.5 py-1 text-xs font-medium rounded-md bg-slate-700 text-white">Paysage</button>
+                <button type="button" id="btn-portrait" class="px-2.5 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-white">Portrait</button>
+              </div>
+            </div>
+
+            <div>
+              <label for="sensor-select" class="block text-xs text-slate-400 mb-1.5">Format du capteur</label>
+              <select id="sensor-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-500">
+                <option value="ff" selected>Plein format 24×36 (1.0×)</option>
+                <option value="apsc">APS-C Standard (1.5×)</option>
+                <option value="apsc_canon">APS-C Canon (1.6×)</option>
+                <option value="mft">Micro 4/3 (2.0×)</option>
+              </select>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="focal-input" class="text-xs text-slate-400">Focale (mm)</label>
+                <div class="flex items-center gap-1">
+                  <input id="focal-input" type="number" min="14" max="800" value="70" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-right text-sm font-mono text-amber-400" />
+                  <span class="text-xs text-slate-400">mm</span>
+                </div>
+              </div>
+              <input id="focal-slider" type="range" min="14" max="800" step="1" value="70" class="w-full" />
+              <div class="flex flex-wrap gap-1.5 mt-2">
+                <button type="button" data-focal="16" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">16</button>
+                <button type="button" data-focal="24" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">24</button>
+                <button type="button" data-focal="50" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">50</button>
+                <button type="button" data-focal="70" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">70</button>
+                <button type="button" data-focal="200" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">200</button>
+                <button type="button" data-focal="400" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">400</button>
+                <button type="button" data-focal="600" class="quick-focal-p px-2 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">600</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800 text-center">
+              <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+                <div class="text-[10px] text-slate-500 uppercase">FOV H</div>
+                <div id="fov-h-display" class="text-sm font-mono font-semibold text-white">28.8°</div>
+              </div>
+              <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+                <div class="text-[10px] text-slate-500 uppercase">FOV V</div>
+                <div id="fov-v-display" class="text-sm font-mono font-semibold text-white">19.5°</div>
+              </div>
+              <div class="bg-slate-950 rounded-xl p-2 border border-slate-800">
+                <div class="text-[10px] text-slate-500 uppercase">Éq. 24×36</div>
+                <div id="eq-focal-display" class="text-sm font-mono font-semibold text-amber-400">70mm</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Cadre cible & GPS -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-white">2. Cadre cible & Tolérance</h2>
+              <button id="btn-geoloc" type="button" class="text-xs font-medium text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 px-2.5 py-1 rounded-lg transition">📍 Ma position</button>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="az-input" class="text-xs text-slate-400">Azimut du centre</label>
+                <div class="flex items-center gap-1.5">
+                  <span id="cardinal-badge" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300">E</span>
+                  <input id="az-input" type="number" min="0" max="360" step="0.5" value="95" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-right text-sm font-mono text-white" />
+                </div>
+              </div>
+              <input id="az-slider" type="range" min="0" max="360" step="0.5" value="95" class="w-full slider-emerald" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="el-input" class="text-xs text-slate-400">Élévation du centre</label>
+                <input id="el-input" type="number" min="-5" max="90" step="0.5" value="12" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-right text-sm font-mono text-white" />
+              </div>
+              <input id="el-slider" type="range" min="0" max="90" step="0.5" value="12" class="w-full slider-emerald" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label for="tol-slider" class="text-xs text-slate-400">Tolérance hors cadre</label>
+                <span class="text-xs font-mono font-bold text-amber-400">+<span id="tol-display">2.0</span>°</span>
+              </div>
+              <input id="tol-slider" type="range" min="0" max="15" step="0.5" value="2" class="w-full" />
+              <div class="flex gap-1.5 mt-2">
+                <button type="button" data-tol="0" class="quick-tol px-2.5 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">0°</button>
+                <button type="button" data-tol="2" class="quick-tol px-2.5 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">2°</button>
+                <button type="button" data-tol="5" class="quick-tol px-2.5 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">5°</button>
+                <button type="button" data-tol="10" class="quick-tol px-2.5 py-1 rounded text-[11px] font-mono bg-slate-950 border border-slate-700 text-slate-300 hover:border-amber-500">10°</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 pt-2 border-t border-slate-800">
+              <div>
+                <label for="lat-input" class="block text-[11px] text-slate-400 mb-1">Latitude (°N)</label>
+                <input id="lat-input" type="number" step="0.0001" value="47.73" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono text-white" />
+              </div>
+              <div>
+                <label for="lon-input" class="block text-[11px] text-slate-400 mb-1">Longitude (°E)</label>
+                <input id="lon-input" type="number" step="0.0001" value="7.14" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm font-mono text-white" />
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. Astres & Période -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+            <h2 class="text-sm font-semibold text-white">3. Astres & Période</h2>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" data-body="both" class="body-btn py-2 rounded-xl text-xs font-semibold border bg-amber-500/20 border-amber-500 text-amber-300">Les deux</button>
+              <button type="button" data-body="sun" class="body-btn py-2 rounded-xl text-xs font-semibold border bg-slate-950 border-slate-700 text-slate-400">☀️ Soleil</button>
+              <button type="button" data-body="moon" class="body-btn py-2 rounded-xl text-xs font-semibold border bg-slate-950 border-slate-700 text-slate-400">🌙 Lune</button>
+            </div>
+
+            <div id="moon-phase-wrap">
+              <label for="moon-phase-filter" class="block text-xs text-slate-400 mb-1">Filtre phase lunaire</label>
+              <select id="moon-phase-filter" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white">
+                <option value="all">Toutes les phases</option>
+                <option value="full">Pleine Lune / Gibbeuse (&gt; 80%)</option>
+                <option value="crescent">Croissant (&lt; 30%)</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="start-date" class="block text-xs text-slate-400 mb-1">Date de début</label>
+                <input id="start-date" type="date" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white" />
+              </div>
+              <div>
+                <label for="duration-select" class="block text-xs text-slate-400 mb-1">Durée du scan</label>
+                <select id="duration-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm text-white">
+                  <option value="30">30 jours</option>
+                  <option value="90" selected>90 jours</option>
+                  <option value="180">180 jours</option>
+                  <option value="365">365 jours</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="btn-calculate" type="button" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-sm shadow-lg shadow-amber-500/20 transition active:scale-[0.98]">
+              🔎 Calculer les passages
+            </button>
+          </div>
+        </aside>
+
+        <!-- Colonne droite : Viseur de prévisualisation + Résultats -->
+        <div class="lg:col-span-7 flex flex-col gap-5">
+          <!-- Viseur Canvas -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-sm font-semibold text-white">Prévisualisation dans le cadre</h2>
+                <p id="viewfinder-subtitle" class="text-xs text-slate-400">Cliquez sur un résultat pour tracer sa trajectoire exacte.</p>
+              </div>
+              <button id="btn-clear-photo" type="button" class="hidden text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700">Retirer la photo</button>
+            </div>
+            <div class="relative w-full aspect-[16/10] bg-slate-950 rounded-xl overflow-hidden border border-slate-800">
+              <canvas id="viewfinder-canvas" class="w-full h-full block"></canvas>
+            </div>
+          </div>
+
+          <!-- Liste des résultats -->
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex-1 flex flex-col min-h-[340px]">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 pb-3 border-b border-slate-800">
+              <div class="flex items-center gap-2">
+                <h2 class="text-sm font-semibold text-white">Résultats</h2>
+                <span id="results-count" class="text-xs font-mono font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200">0</span>
+              </div>
+              <select id="sort-select" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-xs text-white">
+                <option value="score">Meilleur score (centrage)</option>
+                <option value="date">Par date (chronologique)</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap gap-2 mb-3">
+              <button type="button" data-filter="all" class="res-filter-btn px-3 py-1 rounded-full text-xs font-medium bg-slate-700 text-white">Tous (<span id="count-all">0</span>)</button>
+              <button type="button" data-filter="perfect" class="res-filter-btn px-3 py-1 rounded-full text-xs font-medium bg-slate-950 text-emerald-300 border border-emerald-500/30">Dans le cadre exact (<span id="count-perfect">0</span>)</button>
+              <button type="button" data-filter="near" class="res-filter-btn px-3 py-1 rounded-full text-xs font-medium bg-slate-950 text-amber-300 border border-amber-500/30">Proches / intéressants (<span id="count-near">0</span>)</button>
+            </div>
+
+            <div id="results-list" class="space-y-2.5 overflow-y-auto max-h-[460px] pr-1"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /*************************************************************************
+     * 1. MOTEUR ASTRONOMIQUE PUR JAVASCRIPT (Jean Meeus / SunCalc)
+     *************************************************************************/
+    const RAD = Math.PI / 180;
+    const DEG = 180 / Math.PI;
+    const dayMs = 86400000;
+    const J1970 = 2440588;
+    const J2000 = 2451545;
+    const obliq = RAD * 23.4397;
+
+    const toDays = (d) => d.valueOf() / dayMs - 0.5 + J1970 - J2000;
+    const rightAsc = (l, b) => Math.atan2(Math.sin(l) * Math.cos(obliq) - Math.tan(b) * Math.sin(obliq), Math.cos(l));
+    const decl = (l, b) => Math.asin(Math.sin(b) * Math.cos(obliq) + Math.cos(b) * Math.sin(obliq) * Math.sin(l));
+    const calcAz = (H, phi, dec) => Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi));
+    const calcAlt = (H, phi, dec) => Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+    const sidTime = (d, lw) => RAD * (280.16 + 360.9856235 * d) - lw;
+
+    function sunCoords(d) {
+      const M = RAD * (357.5291 + 0.98560028 * d);
+      const C = RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+      const L = M + C + RAD * 102.9372 + Math.PI;
+      return { dec: decl(L, 0), ra: rightAsc(L, 0) };
+    }
+
+    function moonCoords(d) {
+      const L = RAD * (218.316 + 13.176396 * d);
+      const M = RAD * (134.963 + 13.064993 * d);
+      const F = RAD * (93.272 + 13.229350 * d);
+      const l = L + RAD * 6.289 * Math.sin(M);
+      const b = RAD * 5.128 * Math.sin(F);
+      const dt = 385001 - 20905 * Math.cos(M);
+      return { ra: rightAsc(l, b), dec: decl(l, b), dist: dt };
+    }
+
+    function getSunPosition(date, lat, lng) {
+      const lw = RAD * -lng, phi = RAD * lat, d = toDays(date);
+      const c = sunCoords(d);
+      const H = sidTime(d, lw) - c.ra;
+      let az = (calcAz(H, phi, c.dec) * DEG + 180) % 360;
+      if (az < 0) az += 360;
+      return { az, el: calcAlt(H, phi, c.dec) * DEG };
+    }
+
+    function getMoonPosition(date, lat, lng) {
+      const lw = RAD * -lng, phi = RAD * lat, d = toDays(date);
+      const c = moonCoords(d);
+      const H = sidTime(d, lw) - c.ra;
+      let h = calcAlt(H, phi, c.dec);
+      h += RAD * 0.017 / Math.tan(h + RAD * 10.26 / (h + RAD * 5.10));
+      let az = (calcAz(H, phi, c.dec) * DEG + 180) % 360;
+      if (az < 0) az += 360;
+      return { az, el: h * DEG };
+    }
+
+    function getMoonIllumination(date) {
+      const d = toDays(date);
+      const s = sunCoords(d), m = moonCoords(d);
+      const sdist = 149598000;
+      const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+      const inc = Math.atan2(sdist * Math.sin(phi), m.dist - sdist * Math.cos(phi));
+      return { fraction: (1 + Math.cos(inc)) / 2 };
+    }
+
+    function getCardinal(az) {
+      const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+      return dirs[Math.round((((az % 360) + 360) % 360) / 45) % 8];
+    }
+    const normAz = (a) => ((a % 360) + 360) % 360;
+    const angleDiff = (a, b) => ((a - b + 540) % 360) - 180;
+
+    /*************************************************************************
+     * 2. ÉTAT GLOBAL
+     *************************************************************************/
+    const SENSORS = {
+      ff: { w: 36, h: 24, crop: 1.0, label: '24×36' },
+      apsc: { w: 23.5, h: 15.6, crop: 1.5, label: 'APS-C' },
+      apsc_canon: { w: 22.3, h: 14.9, crop: 1.6, label: 'APS-C C.' },
+      mft: { w: 17.3, h: 13.0, crop: 2.0, label: 'M4/3' },
+    };
+
+    const state = {
+      sensor: 'ff',
+      focal: 70,
+      orientation: 'landscape',
+      az: 95,
+      el: 12,
+      tolerance: 2,
+      lat: 47.73,
+      lon: 7.14,
+      body: 'both',
+      moonPhase: 'all',
+      duration: 90,
+      // AR state
+      arAz: 95,
+      arEl: 12,
+      compassOffset: 0,
+      cameraActive: false,
+      sensorsActive: false,
+      frozenImage: null,
+      // Results
+      results: [],
+      selectedResult: null,
+      resultFilter: 'all',
+      sortBy: 'score',
+      activeTab: 'ar',
+    };
+
+    document.getElementById('start-date').value = new Date().toISOString().split('T')[0];
+
+    function getFOV() {
+      const s = SENSORS[state.sensor];
+      const sw = state.orientation === 'landscape' ? s.w : s.h;
+      const sh = state.orientation === 'landscape' ? s.h : s.w;
+      return {
+        fovH: 2 * Math.atan(sw / (2 * state.focal)) * DEG,
+        fovV: 2 * Math.atan(sh / (2 * state.focal)) * DEG,
+        eqFocal: Math.round(state.focal * s.crop),
+        label: s.label,
+      };
+    }
+
+    function showToast(msg, icon = 'ℹ️') {
+      const t = document.getElementById('toast');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-msg').textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+    }
+
+    function switchTab(tab) {
+      state.activeTab = tab;
+      const isAR = tab === 'ar';
+      document.getElementById('view-ar').classList.toggle('hidden', !isAR);
+      document.getElementById('view-planner').classList.toggle('hidden', isAR);
+      document.getElementById('tab-ar').className = isAR
+        ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      document.getElementById('tab-planner').className = !isAR
+        ? 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 bg-amber-500 text-slate-950 shadow'
+        : 'px-3 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition flex items-center gap-1.5 text-slate-400 hover:text-white';
+      if (isAR) drawAR();
+      else drawViewfinder();
+    }
+
+    document.getElementById('tab-ar').addEventListener('click', () => switchTab('ar'));
+    document.getElementById('tab-planner').addEventListener('click', () => switchTab('planner'));
+
+    /*************************************************************************
+     * 3. MODE CAMÉRA AR + CAPTEURS + SIMULATEUR
+     *************************************************************************/
+    const arVideo = document.getElementById('ar-video');
+    const arCanvas = document.getElementById('ar-canvas');
+    const arStage = document.getElementById('ar-stage');
+    let mediaStream = null;
+
+    async function toggleCamera() {
+      if (state.cameraActive && mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+        arVideo.classList.add('hidden');
+        state.cameraActive = false;
+        document.getElementById('btn-camera-label').textContent = 'Activer la caméra';
+        document.getElementById('ar-mode-badge').textContent = 'Mode : Simulateur interactif';
+        document.getElementById('sim-hint').classList.remove('hidden');
+        showToast('Caméra arrêtée — retour au simulateur.', '📷');
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('Caméra non disponible sur ce navigateur. Simulateur actif.', '⚠️');
+        return;
+      }
+
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: 'environment' } },
+          audio: false
+        });
+        arVideo.srcObject = mediaStream;
+        await arVideo.play();
+        arVideo.classList.remove('hidden');
+        state.cameraActive = true;
+        document.getElementById('btn-camera-label').textContent = 'Arrêter la caméra';
+        document.getElementById('ar-mode-badge').textContent = 'Mode : Caméra AR en direct';
+        document.getElementById('sim-hint').classList.add('hidden');
+        showToast('Caméra arrière activée !', '✅');
+        if (!state.sensorsActive) enableSensors(true);
+      } catch (err) {
+        showToast('Accès caméra refusé ou indisponible. Mode simulateur actif.', '⚠️');
+      }
+    }
+
+    document.getElementById('btn-start-camera').addEventListener('click', toggleCamera);
+
+    function handleOrientation(e) {
+      let heading = null;
+      if (typeof e.webkitCompassHeading === 'number') {
+        heading = e.webkitCompassHeading;
+      } else if (typeof e.alpha === 'number') {
+        heading = (360 - e.alpha) % 360;
+      }
+      if (heading !== null && !isNaN(heading)) {
+        state.arAz = normAz(heading + state.compassOffset);
+      }
+      if (typeof e.beta === 'number' && !isNaN(e.beta)) {
+        // Téléphone tenu verticalement face à l'horizon => beta ≈ 90° => élévation 0°
+        state.arEl = Math.max(-20, Math.min(89, e.beta - 90));
+      }
+    }
+
+    async function enableSensors(silent = false) {
+      if (state.sensorsActive) return;
+      try {
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm !== 'granted') {
+            if (!silent) showToast('Permission capteurs refusée.', '⚠️');
+            return;
+          }
+        }
+        if ('ondeviceorientationabsolute' in window) {
+          window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+        } else {
+          window.addEventListener('deviceorientation', handleOrientation, true);
+        }
+        state.sensorsActive = true;
+        document.getElementById('btn-sensors-label').textContent = 'Capteurs actifs';
+        if (!silent) showToast('Boussole et inclinomètre activés !', '🧭');
+      } catch (err) {
+        if (!silent) showToast('Capteurs indisponibles (utilisez le glisser tactile).', 'ℹ️');
+      }
+    }
+
+    document.getElementById('btn-enable-sensors').addEventListener('click', () => enableSensors(false));
+
+    // Contrôle tactile / souris pour orienter le simulateur
+    let dragging = false, lastX = 0, lastY = 0;
+    arStage.addEventListener('pointerdown', (e) => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!dragging || state.activeTab !== 'ar') return;
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      if (state.sensorsActive) {
+        state.compassOffset = Math.max(-180, Math.min(180, state.compassOffset - dx * 0.25));
+        document.getElementById('compass-cal-slider').value = state.compassOffset;
+        document.getElementById('compass-cal-val').textContent = state.compassOffset.toFixed(1) + '°';
+      } else {
+        state.arAz = normAz(state.arAz - dx * 0.25);
+        state.arEl = Math.max(-15, Math.min(89, state.arEl + dy * 0.25));
+      }
+    });
+    window.addEventListener('pointerup', () => { dragging = false; });
+
+    // Verrouiller le cadre AR, capturer optionnellement la photo et lancer le calcul
+    document.getElementById('btn-lock-frame').addEventListener('click', () => {
+      state.az = parseFloat(state.arAz.toFixed(1));
+      state.el = parseFloat(Math.max(0, state.arEl).toFixed(1));
+      document.getElementById('az-slider').value = state.az;
+      document.getElementById('az-input').value = state.az;
+      document.getElementById('el-slider').value = state.el;
+      document.getElementById('el-input').value = state.el;
+
+      // Capture photo si caméra active et option cochée
+      if (state.cameraActive && document.getElementById('chk-freeze-photo').checked) {
+        const tmp = document.createElement('canvas');
+        tmp.width = arVideo.videoWidth || 1280;
+        tmp.height = arVideo.videoHeight || 720;
+        tmp.getContext('2d').drawImage(arVideo, 0, 0, tmp.width, tmp.height);
+        const img = new Image();
+        img.onload = () => {
+          state.frozenImage = img;
+          document.getElementById('btn-clear-photo').classList.remove('hidden');
+          drawViewfinder();
+        };
+        img.src = tmp.toDataURL('image/jpeg', 0.85);
+      }
+
+      updateAllLabels();
+      runCalculation();
+      switchTab('planner');
+      showToast(`Cadre verrouillé : ${state.az}° (${getCardinal(state.az)}) / +${state.el}°`, '🎯');
+    });
+
+    document.getElementById('btn-clear-photo').addEventListener('click', () => {
+      state.frozenImage = null;
+      document.getElementById('btn-clear-photo').classList.add('hidden');
+      drawViewfinder();
+    });
+
+    // Dessin de l'overlay AR (et du simulateur d'horizon virtuel si caméra off)
+    function drawAR() {
+      if (state.activeTab !== 'ar') return;
+      const rect = arStage.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      if (arCanvas.width !== Math.round(rect.width * dpr) || arCanvas.height !== Math.round(rect.height * dpr)) {
+        arCanvas.width = Math.round(rect.width * dpr);
+        arCanvas.height = Math.round(rect.height * dpr);
+      }
+      const ctx = arCanvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = rect.width, H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const fov = getFOV();
+      // Échelle d'affichage AR : le cadre photo occupe au max ~65% de l'écran pour garder du contexte autour
+      const viewFovH = Math.max(fov.fovH * 1.45, 50);
+      const pxPerDeg = W / viewFovH;
+      const cx = W / 2, cy = H / 2;
+
+      const toX = (az) => cx + angleDiff(az, state.arAz) * pxPerDeg;
+      const toY = (el) => cy - (el - state.arEl) * pxPerDeg;
+
+      // 1. Fond Simulateur (si pas de caméra)
+      if (!state.cameraActive) {
+        const horizonY = toY(0);
+        // Ciel
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(1, Math.min(H, horizonY)));
+        skyGrad.addColorStop(0, '#020617');
+        skyGrad.addColorStop(0.65, '#0f172a');
+        skyGrad.addColorStop(1, '#1e3a5f');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Sol
+        if (horizonY < H) {
+          const groundGrad = ctx.createLinearGradient(0, Math.max(0, horizonY), 0, H);
+          groundGrad.addColorStop(0, '#0c1915');
+          groundGrad.addColorStop(1, '#020617');
+          ctx.fillStyle = groundGrad;
+          ctx.fillRect(0, horizonY, W, H - horizonY);
+        }
+
+        // Grille céleste
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+        ctx.lineWidth = 1;
+        for (let az = 0; az < 360; az += 15) {
+          const x = toX(az);
+          if (x > -20 && x < W + 20) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+            if (az % 45 === 0) {
+              ctx.fillStyle = 'rgba(226, 232, 240, 0.6)';
+              ctx.font = 'bold 11px JetBrains Mono, monospace';
+              ctx.textAlign = 'center';
+              ctx.fillText(getCardinal(az), x, Math.min(H - 12, Math.max(20, horizonY - 8)));
+            }
+          }
+        }
+        for (let el = 10; el <= 80; el += 10) {
+          const y = toY(el);
+          if (y > 0 && y < H) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+          }
+        }
+      }
+
+      // 2. Ligne d'horizon
+      const hy = toY(0);
+      if (hy >= 0 && hy <= H) {
+        ctx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(W, hy); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // 3. Soleil & Lune en direct
+      const now = new Date();
+      const sun = getSunPosition(now, state.lat, state.lon);
+      const moon = getMoonPosition(now, state.lat, state.lon);
+      document.getElementById('hud-sun-now').textContent = `${sun.az.toFixed(0)}° / ${sun.el.toFixed(0)}°`;
+      document.getElementById('hud-moon-now').textContent = `${moon.az.toFixed(0)}° / ${moon.el.toFixed(0)}°`;
+
+      const drawCelestialMarker = (pos, color, emoji, label) => {
+        const x = toX(pos.az), y = toY(pos.el);
+        const inside = x > 18 && x < W - 18 && y > 18 && y < H - 18;
+        if (inside) {
+          const g = ctx.createRadialGradient(x, y, 2, x, y, 22);
+          g.addColorStop(0, color);
+          g.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(x, y, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.font = '18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(emoji, x, y);
+        } else {
+          // Flèche directionnelle vers le bord
+          const ang = Math.atan2(y - cy, x - cx);
+          const bx = Math.max(26, Math.min(W - 26, cx + Math.cos(ang) * (W / 2 - 28)));
+          const by = Math.max(58, Math.min(H - 36, cy + Math.sin(ang) * (H / 2 - 36)));
+          ctx.save();
+          ctx.translate(bx, by);
+          ctx.rotate(ang);
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+          ctx.restore();
+          ctx.fillStyle = '#e2e8f0';
+          ctx.font = 'bold 10px JetBrains Mono, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(label, bx, by + 15);
+        }
+      };
+
+      drawCelestialMarker(sun, 'rgba(251, 191, 36, 0.85)', '☀️', 'SOL');
+      drawCelestialMarker(moon, 'rgba(34, 211, 238, 0.85)', '🌙', 'LUNE');
+
+      // 4. Cadre photo central (FOV exact)
+      const fw = fov.fovH * pxPerDeg;
+      const fh = fov.fovV * pxPerDeg;
+      const fx = cx - fw / 2;
+      const fy = cy - fh / 2;
+
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(fx, fy, fw, fh);
+
+      // Coins renforcés style viseur pro
+      const cl = Math.min(18, fw * 0.2, fh * 0.2);
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(fx, fy + cl); ctx.lineTo(fx, fy); ctx.lineTo(fx + cl, fy);
+      ctx.moveTo(fx + fw - cl, fy); ctx.lineTo(fx + fw, fy); ctx.lineTo(fx + fw, fy + cl);
+      ctx.moveTo(fx, fy + fh - cl); ctx.lineTo(fx, fy + fh); ctx.lineTo(fx + cl, fy + fh);
+      ctx.moveTo(fx + fw - cl, fy + fh); ctx.lineTo(fx + fw, fy + fh); ctx.lineTo(fx + fw, fy + fh - cl);
+      ctx.stroke();
+
+      // Réticule central
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy); ctx.lineTo(cx + 10, cy);
+      ctx.moveTo(cx, cy - 10); ctx.lineTo(cx, cy + 10);
+      ctx.stroke();
+
+      // MAJ HUD texte
+      document.getElementById('hud-az').textContent = state.arAz.toFixed(1).padStart(5, '0') + '°';
+      document.getElementById('hud-cardinal').textContent = getCardinal(state.arAz);
+      document.getElementById('hud-el').textContent = (state.arEl >= 0 ? '+' : '') + state.arEl.toFixed(1) + '°';
+      document.getElementById('hud-fov').textContent = `FOV ${fov.fovH.toFixed(1)}°×${fov.fovV.toFixed(1)}°`;
+    }
+
+    function loop() {
+      if (state.activeTab === 'ar') drawAR();
+      requestAnimationFrame(loop);
+    }
+
+    /*************************************************************************
+     * 4. CALCULATEUR DE PASSAGES & SYSTÈME DE TOLÉRANCE
+     *************************************************************************/
+    function checkMoonPhase(illum, filter) {
+      if (filter === 'all') return true;
+      if (filter === 'full') return illum.fraction >= 0.80;
+      if (filter === 'crescent') return illum.fraction <= 0.30;
+      return true;
+    }
+
+    function runCalculation() {
+      const { fovH, fovV } = getFOV();
+      const halfH = fovH / 2, halfV = fovV / 2, tol = state.tolerance;
+      const startVal = document.getElementById('start-date').value;
+      const startTime = new Date(startVal + 'T00:00:00').getTime();
+      const endTime = startTime + state.duration * dayMs;
+      const stepMs = 10 * 60 * 1000;
+      const bodies = state.body === 'both' ? ['sun', 'moon'] : [state.body];
+      const found = [];
+
+      bodies.forEach(body => {
+        const posFn = body === 'sun' ? getSunPosition : getMoonPosition;
+        let inWin = false, best = null;
+
+        for (let t = startTime; t <= endTime; t += stepMs) {
+          const pos = posFn(new Date(t), state.lat, state.lon);
+          if (pos.el < -2) {
+            if (inWin && best) { found.push(refineEvent(best, body, posFn, halfH, halfV, tol)); inWin = false; best = null; }
+            continue;
+          }
+          const dAz = angleDiff(pos.az, state.az);
+          const dEl = pos.el - state.el;
+          const dist = Math.hypot(dAz, dEl);
+          const inside = Math.abs(dAz) <= (halfH + tol) && Math.abs(dEl) <= (halfV + tol);
+
+          if (inside) {
+            if (!inWin || dist < best.dist) best = { time: t, pos, dAz, dEl, dist };
+            inWin = true;
+          } else if (inWin && best) {
+            found.push(refineEvent(best, body, posFn, halfH, halfV, tol));
+            inWin = false; best = null;
+          }
+        }
+        if (inWin && best) found.push(refineEvent(best, body, posFn, halfH, halfV, tol));
+      });
+
+      state.results = found.filter(r => r.body === 'sun' || checkMoonPhase(r.illum, state.moonPhase));
+      state.selectedResult = state.results.length ? state.results[0] : null;
+      renderResults();
+      drawViewfinder();
+    }
+
+    function refineEvent(cand, body, posFn, halfH, halfV, tol) {
+      let best = { ...cand };
+      for (let dt = -10; dt <= 10; dt++) {
+        const t = cand.time + dt * 60000;
+        const pos = posFn(new Date(t), state.lat, state.lon);
+        const dAz = angleDiff(pos.az, state.az);
+        const dEl = pos.el - state.el;
+        const dist = Math.hypot(dAz, dEl);
+        if (dist < best.dist) best = { time: t, pos, dAz, dEl, dist };
+      }
+      const isPerfect = Math.abs(best.dAz) <= halfH && Math.abs(best.dEl) <= halfV;
+      const maxDist = Math.hypot(halfH + tol, halfV + tol);
+      const score = Math.max(0, Math.min(100, Math.round((1 - best.dist / Math.max(1, maxDist)) * 100)));
+      const date = new Date(best.time);
+      return {
+        body,
+        date,
+        pos: best.pos,
+        dAz: best.dAz,
+        dEl: best.dEl,
+        dist: best.dist,
+        isPerfect,
+        score,
+        illum: body === 'moon' ? getMoonIllumination(date) : null
+      };
+    }
+
+    function renderResults() {
+      const list = document.getElementById('results-list');
+      const countPerfect = state.results.filter(r => r.isPerfect).length;
+      const countNear = state.results.length - countPerfect;
+      document.getElementById('results-count').textContent = state.results.length;
+      document.getElementById('count-all').textContent = state.results.length;
+      document.getElementById('count-perfect').textContent = countPerfect;
+      document.getElementById('count-near').textContent = countNear;
+
+      let filtered = [...state.results];
+      if (state.resultFilter === 'perfect') filtered = filtered.filter(r => r.isPerfect);
+      if (state.resultFilter === 'near') filtered = filtered.filter(r => !r.isPerfect);
+      filtered.sort(state.sortBy === 'date' ? (a, b) => a.date - b.date : (a, b) => b.score - a.score);
+
+      if (!filtered.length) {
+        list.innerHTML = `<div class="text-center py-10 text-slate-500 text-sm">Aucun passage trouvé.<br/>Augmentez la tolérance ou la durée du scan.</div>`;
+        return;
+      }
+
+      list.innerHTML = '';
+      filtered.forEach(r => {
+        const selected = state.selectedResult === r;
+        const dateStr = r.date.toLocaleDateString('fr-FR', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+        const timeStr = r.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `w-full text-left p-3 rounded-xl border transition flex items-center justify-between gap-3 ${
+          selected ? 'bg-slate-800 border-amber-500 ring-1 ring-amber-500/30' : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+        }`;
+        const badge = r.isPerfect
+          ? `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">Dans le cadre exact</span>`
+          : `<span class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Proche / intéressant</span>`;
+        const moonStr = r.illum ? ` • ${Math.round(r.illum.fraction * 100)}% ill.` : '';
+        btn.innerHTML = `
+          <div class="flex items-start gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-lg shrink-0">${r.body === 'sun' ? '☀️' : '🌙'}</div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-sm font-semibold text-white capitalize">${dateStr}</span>
+                <span class="text-sm font-mono font-bold text-amber-400">${timeStr}</span>
+              </div>
+              <div class="text-[11px] font-mono text-slate-400 mt-0.5">
+                Az ${r.pos.az.toFixed(1)}° (${getCardinal(r.pos.az)}) • Élév ${r.pos.el.toFixed(1)}° • Écart ${r.dist.toFixed(1)}°${moonStr}
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-col items-end gap-1 shrink-0">
+            ${badge}
+            <span class="text-[11px] font-mono text-slate-400">Score ${r.score}%</span>
+          </div>
+        `;
+        btn.addEventListener('click', () => { state.selectedResult = r; renderResults(); drawViewfinder(); });
+        list.appendChild(btn);
+      });
+    }
+
+    function drawViewfinder() {
+      const canvas = document.getElementById('viewfinder-canvas');
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (!rect.width) return;
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const W = rect.width, H = rect.height;
+
+      // Fond photo capturée en AR si disponible, sinon grille sombre
+      if (state.frozenImage) {
+        ctx.drawImage(state.frozenImage, 0, 0, W, H);
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.35)';
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      const { fovH, fovV } = getFOV();
+      const tol = state.tolerance;
+      const scale = Math.min((W - 60) / (fovH + tol * 2 + 4), (H - 50) / (fovV + tol * 2 + 4));
+      const cx = W / 2, cy = H / 2;
+      const toX = (dAz) => cx + dAz * scale;
+      const toY = (dEl) => cy - dEl * scale;
+
+      // Zone tolérance
+      if (tol > 0) {
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.7)';
+        ctx.setLineDash([5, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(toX(-fovH / 2 - tol), toY(fovV / 2 + tol), (fovH + tol * 2) * scale, (fovV + tol * 2) * scale);
+        ctx.setLineDash([]);
+      }
+
+      // Cadre photo
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(toX(-fovH / 2), toY(fovV / 2), fovH * scale, fovV * scale);
+
+      if (state.selectedResult) {
+        const r = state.selectedResult;
+        const posFn = r.body === 'sun' ? getSunPosition : getMoonPosition;
+        const col = r.body === 'sun' ? '#fbbf24' : '#22d3ee';
+        document.getElementById('viewfinder-subtitle').textContent =
+          `${r.body === 'sun' ? 'Soleil' : 'Lune'} le ${r.date.toLocaleDateString('fr-FR')} à ${r.date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} — Score ${r.score}%`;
+
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        for (let dt = -40; dt <= 40; dt += 3) {
+          const p = posFn(new Date(r.date.getTime() + dt * 60000), state.lat, state.lon);
+          const x = toX(angleDiff(p.az, state.az)), y = toY(p.el - state.el);
+          if (dt === -40) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+
+        const rx = toX(r.dAz), ry = toY(r.dEl);
+        ctx.fillStyle = col;
+        ctx.beginPath(); ctx.arc(rx, ry, 6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    /*************************************************************************
+     * 5. SYNCHRONISATION DES CONTRÔLES
+     *************************************************************************/
+    function updateAllLabels() {
+      const f = getFOV();
+      document.getElementById('fov-h-display').textContent = f.fovH.toFixed(1) + '°';
+      document.getElementById('fov-v-display').textContent = f.fovV.toFixed(1) + '°';
+      document.getElementById('eq-focal-display').textContent = f.eqFocal + 'mm';
+      document.getElementById('ar-focal-label').textContent = `${state.focal} mm (${f.label})`;
+      document.getElementById('cardinal-badge').textContent = getCardinal(state.az);
+      document.getElementById('tol-display').textContent = state.tolerance.toFixed(1);
+      document.getElementById('focal-slider').value = state.focal;
+      document.getElementById('focal-input').value = state.focal;
+      document.querySelectorAll('.quick-focal').forEach(b => {
+        const active = parseInt(b.dataset.focal, 10) === state.focal;
+        b.className = active
+          ? 'quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-amber-500/20 border-amber-500 text-amber-300'
+          : 'quick-focal px-2.5 py-1.5 rounded-lg text-xs font-mono font-semibold border transition bg-slate-950 border-slate-700 text-slate-300 hover:border-amber-500';
+      });
+      if (state.activeTab === 'planner') drawViewfinder();
+    }
+
+    document.querySelectorAll('.quick-focal, .quick-focal-p').forEach(b => {
+      b.addEventListener('click', () => { state.focal = parseInt(b.dataset.focal, 10); updateAllLabels(); });
+    });
+    document.querySelectorAll('.quick-tol').forEach(b => {
+      b.addEventListener('click', () => {
+        state.tolerance = parseFloat(b.dataset.tol);
+        document.getElementById('tol-slider').value = state.tolerance;
+        updateAllLabels();
+      });
+    });
+
+    document.getElementById('focal-slider').addEventListener('input', e => { state.focal = parseInt(e.target.value, 10); updateAllLabels(); });
+    document.getElementById('focal-input').addEventListener('input', e => { const v = parseInt(e.target.value, 10); if (v >= 14) { state.focal = v; updateAllLabels(); } });
+    document.getElementById('az-slider').addEventListener('input', e => { state.az = parseFloat(e.target.value); document.getElementById('az-input').value = state.az; updateAllLabels(); });
+    document.getElementById('az-input').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { state.az = v; document.getElementById('az-slider').value = v; updateAllLabels(); } });
+    document.getElementById('el-slider').addEventListener('input', e => { state.el = parseFloat(e.target.value); document.getElementById('el-input').value = state.el; updateAllLabels(); });
+    document.getElementById('el-input').addEventListener('input', e => { const v = parseFloat(e.target.value); if (!isNaN(v)) { state.el = v; document.getElementById('el-slider').value = v; updateAllLabels(); } });
+    document.getElementById('tol-slider').addEventListener('input', e => { state.tolerance = parseFloat(e.target.value); updateAllLabels(); });
+    document.getElementById('sensor-select').addEventListener('change', e => { state.sensor = e.target.value; updateAllLabels(); });
+    document.getElementById('lat-input').addEventListener('input', e => { state.lat = parseFloat(e.target.value) || 0; });
+    document.getElementById('lon-input').addEventListener('input', e => { state.lon = parseFloat(e.target.value) || 0; });
+
+    document.getElementById('compass-cal-slider').addEventListener('input', e => {
+      state.compassOffset = parseFloat(e.target.value);
+      document.getElementById('compass-cal-val').textContent = state.compassOffset.toFixed(1) + '°';
+    });
+    document.getElementById('btn-reset-cal').addEventListener('click', () => {
+      state.compassOffset = 0;
+      document.getElementById('compass-cal-slider').value = 0;
+      document.getElementById('compass-cal-val').textContent = '0.0°';
+    });
+
+    document.getElementById('btn-landscape').addEventListener('click', () => {
+      state.orientation = 'landscape';
+      document.getElementById('btn-landscape').className = 'px-2.5 py-1 text-xs font-medium rounded-md bg-slate-700 text-white';
+      document.getElementById('btn-portrait').className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-white';
+      updateAllLabels();
+    });
+    document.getElementById('btn-portrait').addEventListener('click', () => {
+      state.orientation = 'portrait';
+      document.getElementById('btn-portrait').className = 'px-2.5 py-1 text-xs font-medium rounded-md bg-slate-700 text-white';
+      document.getElementById('btn-landscape').className = 'px-2.5 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-white';
+      updateAllLabels();
+    });
+
+    document.querySelectorAll('.body-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.body = btn.dataset.body;
+        document.querySelectorAll('.body-btn').forEach(b => b.className = 'body-btn py-2 rounded-xl text-xs font-semibold border bg-slate-950 border-slate-700 text-slate-400');
+        btn.className = 'body-btn py-2 rounded-xl text-xs font-semibold border bg-amber-500/20 border-amber-500 text-amber-300';
+        document.getElementById('moon-phase-wrap').style.display = state.body === 'sun' ? 'none' : 'block';
+      });
+    });
+
+    document.getElementById('moon-phase-filter').addEventListener('change', e => { state.moonPhase = e.target.value; });
+    document.getElementById('duration-select').addEventListener('change', e => { state.duration = parseInt(e.target.value, 10); });
+    document.getElementById('btn-calculate').addEventListener('click', () => { runCalculation(); showToast(`${state.results.length} passage(s) trouvé(s)`, '✨'); });
+    document.getElementById('sort-select').addEventListener('change', e => { state.sortBy = e.target.value; renderResults(); });
+    document.querySelectorAll('.res-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.resultFilter = btn.dataset.filter;
+        renderResults();
+      });
+    });
+
+    document.getElementById('btn-geoloc').addEventListener('click', () => {
+      if (!navigator.geolocation) { showToast('Géolocalisation non supportée.', '⚠️'); return; }
+      navigator.geolocation.getCurrentPosition(pos => {
+        state.lat = parseFloat(pos.coords.latitude.toFixed(4));
+        state.lon = parseFloat(pos.coords.longitude.toFixed(4));
+        document.getElementById('lat-input').value = state.lat;
+        document.getElementById('lon-input').value = state.lon;
+        showToast('Position GPS mise à jour !', '📍');
+      }, () => showToast('Impossible de récupérer la position.', '⚠️'));
+    });
+
+    window.addEventListener('resize', () => { if (state.activeTab === 'ar') drawAR(); else drawViewfinder(); });
+
+    updateAllLabels();
+    runCalculation();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
