@@ -10,7 +10,7 @@
   "description": "Visée caméra AR et calcul des passages du Soleil et de la Lune dans un cadre photo.",
   "icons": [
     {
-      "src": "icon.svg",
+      "src": "launchericon-512x512.png",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any"
