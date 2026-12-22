@@ -11,8 +11,8 @@
   "icons": [
     {
       "src": "launchericon-512x512.png",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "sizes": "512X512",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
